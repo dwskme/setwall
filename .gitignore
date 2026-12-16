@@ -1,0 +1,13 @@
+# Rust build artifacts
+/target/
+
+# Legacy C binary & backups
+/setwall
+*_bak.c
+*.o
+
+# Editor / OS / local tool caches
+.DS_Store
+.aider*
+*.swp
+*~
