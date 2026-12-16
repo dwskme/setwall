@@ -1,136 +1,140 @@
 # Setwall
 
-<p align="center">
-    <img
-      src="https://github.com/user-attachments/assets/29eb2060-3b3b-4bd1-b871-034a5493cec5"
-      alt="Preview of Setwall"
-      width="500"
-    >
- <p align="center">A wallpaper picker for MacOS, built with Raylib.</p>
-</p>
+A fast, borderless, GPU-accelerated wallpaper picker for **macOS** (Metal) and **Linux** (Vulkan), written in Rust + `wgpu`.
 
-## "Features"
+Inspired by [danihek/hellpaper](https://github.com/danihek/hellpaper) and the `r/unixporn` ecosystem.
 
-*   **Multiple Layouts**: Switch between four different animated layouts (Grid, Horizontal River, Vertical River, Wave).
-*   **Live Search**: Filter wallpapers instantly by typing.
-*   **Full-Screen Preview**: Isolate and preview a single wallpaper.
-*   **GPU-Accelerated Effects**: Add optional, configurable visual effects for startup, key presses, and exit.
-*   **Total Customization**: Every color, animation speed, and behavior can be configured in an external text **.conf** file.
+---
 
-## Dependencies
+## Features
 
-*   **raylib**
+- **Borderless & Transparent**: Floating wallpaper cards directly over your desktop (no OS titlebar chrome; press `B` to toggle a subtle dark tint).
+- **Zero-CLI Workflow**: Auto-hide glassmorphic top dock (hover the top edge or press `Tab`/`M`) with native OS pickers for **+ Add Pictures**, **Choose Folder**, **Rescan**, **Layout**, and **Theme Sync** — plus **Drag & Drop** for images and folders.
+- **4 Animated Layouts**: Switch smoothly between **Grid** (`1`), **H-River** (`2`), **V-River** (`3`), and **Wave** (`4`) with damped spring transitions and full horizontal + vertical trackpad gesture support.
+- **Vim-First Controls**: `h`/`j`/`k`/`l` navigation, `/` live filename search, `q` to quit, `?` floating help overlay, `Shift`/RMB full-screen preview.
+- **Blazing Fast & Idle-Aware**:
+  - Raw-RGBA `blake3`-keyed disk thumbnail cache (`<0.1ms` warm load).
+  - Viewport-prioritized lazy SIMD decoding (`fast_image_resize`).
+  - Bounded GPU LRU texture cache and event-driven redraws (0% GPU burn when idle).
+- **Opt-In Theme & Palette Sync**: Automatically runs `hellwal`, `wallust`, `matugen`, `pywal`, a custom command, or a fast built-in Rust palette extractor asynchronously on apply.
 
-## Building
+---
 
-Just run: 
+## Installation
 
-```bash
-make
-```
-This creates `setwall` executable. If you run `make install`, it will be installed in `/usr/local/bin`
-
-On macOS (Homebrew):
+### Homebrew (macOS & Linux)
 
 ```bash
-brew install raylib pkg-config
-make           # or: make UNIVERSAL=1
+brew tap dwskme/tap
+brew install setwall
 ```
+
+### Cargo (from source)
+
+```bash
+cargo install --git https://github.com/dwskme/setwall --branch main
+```
+
+### Build Locally
+
+```bash
+git clone https://github.com/dwskme/setwall.git
+cd setwall
+cargo build --release
+./target/release/setwall
+```
+
+---
 
 ## Usage
 
-The basic command runs the picker, pointing it to a directory of images. Upon selection, it prints the full path of the chosen wallpaper to standard output.
+Launch with no arguments — Setwall opens your configured wallpaper folder (defaults to `~/Pictures/Wallpaper`) and auto-generates `~/.config/setwall/config.toml` on first run:
 
 ```bash
-./setwall [OPTIONS] [PATH_TO_WALLPAPERS]
+setwall
 ```
-
-If no path is provided, it defaults to `~/Pictures/Wallpaper` (scans subfolders, ignores hidden files/folders).
-
-### Options
-
-| Flag                | Argument | Description                                                                     |
-| ------------------- | -------- | ------------------------------------------------------------------------------- |
-| `--help`              |          | Show the help message and exit.                                               |
-| `--filename`          |          | Print only the filename to `stdout` instead of the full path.                 |
-| `--width `          | `<pixels>`  | Set the initial window width.                                                |
-| `--height`          | `<pixels>`  | Set the initial window height.                                               |
-| `--min_width`       | `<pixels>`  | Minimum image width to index (default 1024).                                 |
-| `--min_height`      | `<pixels>`  | Minimum image height to index (default 768).                                 |
-| `--startup-effect`  | `<name>` | Override the configured startup animation.                                      |
-| `--keypress-effect` | `<name>` | Override the configured key press animation.                                    |
-| `--exit-effect`     | `<name>` | Override the configured exit animation.                                         |
 
 ### Keybindings
 
-| Key(s)                           | Action                                                                  |
-| -------------------------------- | ----------------------------------------------------------------------- |
-| **Mouse**                        | Hover over thumbnails to highlight them.                                |
-| **Mouse Wheel**                  | Scroll through the wallpaper list.                                      |
-| **Ctrl + Mouse Wheel**           | Zoom in/out, scaling the thumbnails.                                    |
-| **LMB (Left Click)**             | Apply the highlighted wallpaper (does not exit).                        |
-| **RMB (Right Click)**            | Show a full-screen preview of the highlighted wallpaper.                |
-| **ESC**                          | Exit the program (or close the preview/search).                         |
-| `h` / `l` / **Left/Right Arrows**  | Highlight the previous/next wallpaper.                                  |
-| `k` / `j` / **Up/Down Arrows**     | Highlight the wallpaper above/below (Grid) or previous/next (other modes). |
-| `1`, `2`, `3`, `4`               | Switch between layout modes (Grid, H-River, V-River, Wave).             |
-| `/`                              | Enter search mode. Press Enter or ESC to exit search.                   |
-| **Enter**                        | Apply the keyboard-highlighted wallpaper (does not exit).              |
-| **Left Shift**                   | Show a full-screen preview of the keyboard-highlighted wallpaper.       |
-| `P`                              | Toggle apply mode: All Desktops vs Current Space (macOS).              |
-| **ESC**                          | Exit the program (or close the preview/search).                         |
+| Key / Gesture | Action |
+| --- | --- |
+| `h` `j` `k` `l` / **Arrows** | Navigate & scroll |
+| **Trackpad / Wheel** | Vertical & horizontal smooth scrolling |
+| `Ctrl` / `Cmd` + **Scroll** | Zoom thumbnail scale |
+| `1` `2` `3` `4` | Switch layout (Grid / H-River / V-River / Wave) |
+| `/` | Live search by filename |
+| `Enter` / **Left Click** | Apply wallpaper (and print path to `stdout`) |
+| `Shift` / **Right Click** | Full-screen preview |
+| `A` / `O` / `R` | Add images / Choose folder / Rescan folder |
+| **Drag & Drop** | Drop images to import or drop a folder to switch |
+| `B` | Toggle transparent (`CLEAR`) vs subtle dark tint (`TINT`) |
+| `T` | Toggle opt-in theme/palette sync |
+| `P` | Toggle All Desktops vs Current Space (macOS) |
+| `Tab` / `M` | Pin or hide the top menu dock |
+| `?` | Toggle floating help overlay |
+| `q` / `Esc` | Close overlay or quit |
+
+### Optional CLI Flags
+
+```text
+setwall [OPTIONS] [PATH]
+
+  --filename             Print only the filename to stdout
+  --print-only           Print selected path without applying wallpaper
+  --exit-on-apply        Exit immediately after applying a wallpaper
+  --width <PX>           Initial window width
+  --height <PX>          Initial window height
+  --min-width <PX>       Minimum image width to include (default: 1024)
+  --min-height <PX>      Minimum image height to include (default: 768)
+  --startup-effect <E>   Optional shader: none, glitch, blur, pixelate, reveal, shake, collapse
+  --keypress-effect <E>  Optional shader on apply
+  --exit-effect <E>      Optional shader on exit
+```
+
+---
 
 ## Configuration
 
-Setwall is configurable via a plain text file located at:
-`~/.config/setwall/setwall.conf`
+Auto-generated at `~/.config/setwall/config.toml` (with automatic import if legacy `setwall.conf` exists):
 
-The application will create the directory on first run if it doesn't exist. If the config file is not found, default values will be used.
-
-Here is a minimal template `setwall.conf`:
-
-```ini
-# Setwall Configuration File
-# Lines starting with # or ; are comments.
-
-[Theme]
-# Colors are defined as R, G, B, A (0-255)
-bg = 10, 10, 15, 255
-idle = 30, 30, 46, 255
-hover = 49, 50, 68, 255
-border = 203, 166, 247, 255
-ripple = 245, 194, 231, 255
-overlay = 10, 10, 15, 200
-text = 202, 212, 241, 255
-
-[Settings]
-# Width
+```toml
+[settings]
 width = 1280
-# Height
 height = 720
-# Max images
-max_wallpapers = 5000
-# The base size of the square thumbnail images.
-base_thumb_size = 150
-# The base padding between thumbnails.
-base_padding = 15
-# The thickness of the glowing border on hover.
-border_thickness_bloom = 3.0
-# The number of threads to use for loading thumbnail images.
-max_threads = 8
-# The speed of all layout and hover animations. Higher is faster.
-anim_speed = 20.0
-# The number of particles to emit on selection.
-particle_count = 50
-# The duration of the Ken Burns (pan/zoom) effect in preview mode.
-ken_burns_duration = 15.0
-# The maximum frames per second.
-max_fps = 200
+base_thumb_size = 200
+base_padding = 16.0
+transparent = true
+bg_opacity = 0.0
+exit_on_apply = false
 
-[Effects]
-# Available effects: none, glitch, blur, pixelate, shake, collapse, reveal
-startup_effect = blur
-keypress_effect = none
-exit_effect = glitch
+[effects]
+startup_effect = "none"
+keypress_effect = "none"
+exit_effect = "none"
+bloom = false
+particles = false
+vignette = 0.0
+grain = 0.0
+
+[theme_sync]
+enabled = false
+backend = "auto" # auto | hellwal | wallust | matugen | pywal | builtin | custom
 ```
 
+---
+
+## Releasing (Maintainers)
+
+1. Tag a release:
+   ```bash
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+2. GitHub Actions (`.github/workflows/release.yml`) builds macOS (Apple Silicon + Intel) and Linux tarballs and publishes the GitHub Release with SHA256 checksums.
+3. Copy `packaging/homebrew/setwall.rb` into your `dwskme/homebrew-tap` repo under `Formula/setwall.rb` and paste the release SHA256 hashes.
+
+---
+
+## License
+
+MIT License — originally inspired by [danihek/hellpaper](https://github.com/danihek/hellpaper) (Copyright (c) 2025 danihek). See [LICENSE](LICENSE).
