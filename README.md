@@ -1,6 +1,6 @@
 <p align="center">
   <h1>Setwall</h1>
-  <p>A fast, borderless wallpaper picker for <strong>macOS</strong> and <strong>Linux</strong>.</p>
+  <p>A fast, borderless wallpaper picker for <strong>macOS</strong>, <strong>Linux</strong>, and <strong>Windows</strong>.</p>
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
 
 ## Install
 
-- **Download**: Grab the latest build from [GitHub Releases](https://github.com/dwskme/setwall/releases) — drag `Setwall.app` to `/Applications` (macOS) or copy `setwall` to `~/.local/bin/` (Linux).
+- **Download**: Grab the latest build from [GitHub Releases](https://github.com/dwskme/setwall/releases) — drag `Setwall.app` to `/Applications` (macOS), run `setwall.exe` (Windows), or copy `setwall` to `~/.local/bin/` (Linux).
 - **Homebrew**:
   ```bash
   brew tap dwskme/tap
@@ -35,6 +35,7 @@
 None required for images, slideshows, or macOS live wallpapers.
 - Video thumbnails: `ffmpeg` (`brew install ffmpeg` / `apt install ffmpeg`)
 - Linux live wallpapers: `mpvpaper`
+- *Unsigned binary note*: On Windows click **More info → Run anyway**; on macOS run `xattr -cr /Applications/Setwall.app` if Gatekeeper prompts.
 
 ## Shortcuts
 
