@@ -34,6 +34,12 @@ pub fn apply_wallpaper_sync(path: &std::path::Path, mode: ApplyMode, fit: Wallpa
         let _ = mode;
         apply_linux(path, fit);
     }
+
+    #[cfg(target_os = "windows")]
+    {
+        let _ = mode;
+        apply_windows(path, fit);
+    }
 }
 
 /// Applies the wallpaper asynchronously on a background thread so the UI never stalls.
@@ -65,6 +71,24 @@ pub fn trash_file(path: &std::path::Path) -> bool {
         if let Ok(s) = Command::new("gio")
             .arg("trash")
             .arg(path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            && s.success()
+        {
+            return true;
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let p = path.to_string_lossy().replace('\'', "''");
+        let ps = format!(
+            "Add-Type -AssemblyName Microsoft.VisualBasic; \
+             [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('{p}', 'OnlyErrorDialogs', 'SendToRecycleBin')"
+        );
+        if let Ok(s) = Command::new("powershell")
+            .args(["-NoProfile", "-Command", &ps])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
@@ -170,6 +194,58 @@ pub fn sync_slideshow_timer(minutes: u32) {
                 .status();
         }
     }
+
+    #[cfg(target_os = "windows")]
+    {
+        if minutes == 0 {
+            let _ = Command::new("schtasks")
+                .args(["/Delete", "/TN", "SetwallSlideshow", "/F"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            return;
+        }
+        let mins_str = minutes.to_string();
+        let cmd = format!("\"{exe}\" --random");
+        let _ = Command::new("schtasks")
+            .args([
+                "/Create",
+                "/SC",
+                "MINUTE",
+                "/MO",
+                &mins_str,
+                "/TN",
+                "SetwallSlideshow",
+                "/TR",
+                &cmd,
+                "/F",
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn apply_windows(path: &std::path::Path, fit: WallpaperFit) {
+    let p = path.to_string_lossy().replace('\'', "''");
+    let (style, tile) = match fit {
+        WallpaperFit::Fill => ("10", "0"),
+        WallpaperFit::Fit => ("6", "0"),
+        WallpaperFit::Stretch => ("2", "0"),
+        WallpaperFit::Center => ("0", "0"),
+    };
+    let ps = format!(
+        "Set-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop' -Name WallpaperStyle -Value '{style}'; \
+         Set-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop' -Name TileWallpaper -Value '{tile}'; \
+         Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class W {{ [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern int SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni); }}'; \
+         [W]::SystemParametersInfo(20, 0, '{p}', 3)"
+    );
+    let _ = Command::new("powershell")
+        .args(["-NoProfile", "-Command", &ps])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 #[cfg(target_os = "macos")]

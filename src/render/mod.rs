@@ -82,7 +82,7 @@ impl GpuRenderer {
     pub fn new(window: Arc<Window>, max_cached_textures: usize) -> Self {
         let size = window.inner_size();
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::METAL | wgpu::Backends::VULKAN,
+            backends: wgpu::Backends::METAL | wgpu::Backends::VULKAN | wgpu::Backends::DX12,
             ..Default::default()
         });
 
