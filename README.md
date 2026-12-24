@@ -1,41 +1,43 @@
-# Setwall
+<p align="center">
+  <h1>Setwall</h1>
+  <p><strong>A fast, borderless, GPU-accelerated wallpaper picker app for macOS (Metal) and Linux (Vulkan).</strong></p>
+</p>
 
-A fast, borderless, GPU-accelerated wallpaper picker for **macOS** (Metal) and **Linux** (Vulkan), written in Rust + `wgpu`.
+<p align="center">
+  <a href="https://github.com/dwskme/setwall/actions/workflows/ci.yml"><img src="https://github.com/dwskme/setwall/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/dwskme/setwall/releases"><img src="https://img.shields.io/github/v/release/dwskme/setwall?color=cba6f7" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-89b4fa" alt="MIT License"></a>
+</p>
 
-Inspired by [danihek/hellpaper](https://github.com/danihek/hellpaper) and the `r/unixporn` ecosystem.
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/29eb2060-3b3b-4bd1-b871-034a5493cec5" alt="Preview of Setwall" width="560">
+</p>
 
----
-
-## Features
-
-- **Borderless & Transparent**: Floating wallpaper cards directly over your desktop (no OS titlebar chrome; press `B` to toggle a subtle dark tint).
-- **Zero-CLI Workflow**: Auto-hide glassmorphic top dock (hover the top edge or press `Tab`/`M`) with native OS pickers for **+ Add Pictures**, **Choose Folder**, **Rescan**, **Layout**, and **Theme Sync** — plus **Drag & Drop** for images and folders.
-- **4 Animated Layouts**: Switch smoothly between **Grid** (`1`), **H-River** (`2`), **V-River** (`3`), and **Wave** (`4`) with damped spring transitions and full horizontal + vertical trackpad gesture support.
-- **Vim-First Controls**: `h`/`j`/`k`/`l` navigation, `/` live filename search, `q` to quit, `?` floating help overlay, `Shift`/RMB full-screen preview.
-- **Blazing Fast & Idle-Aware**:
-  - Raw-RGBA `blake3`-keyed disk thumbnail cache (`<0.1ms` warm load).
-  - Viewport-prioritized lazy SIMD decoding (`fast_image_resize`).
-  - Bounded GPU LRU texture cache and event-driven redraws (0% GPU burn when idle).
-- **Opt-In Theme & Palette Sync**: Automatically runs `hellwal`, `wallust`, `matugen`, `pywal`, a custom command, or a fast built-in Rust palette extractor asynchronously on apply.
+> Built in **Rust + `wgpu`** — inspired by [danihek/hellpaper](https://github.com/danihek/hellpaper) and the `r/unixporn` ecosystem.
 
 ---
 
-## Installation
+## Why Setwall?
 
-### macOS App Bundle (Spotlight / Launchpad)
+- **Native Desktop App**: Launches directly from **Spotlight / Raycast / Applications** (`Setwall.app` on macOS) or your Linux app launcher (`setwall.desktop`) with zero terminal window — and still works as a scriptable CLI.
+- **Borderless & Floating**: No titlebar or window chrome. Wallpapers float directly over your desktop (drag the top edge to move; press `B` for a subtle tint).
+- **Zero-CLI Management**: Auto-hide top glass dock (hover top edge or press `Tab`/`M`) with native OS pickers for **+ Add Pictures**, **Choose Folder**, **Rescan**, **Layouts**, and a dedicated **Settings Menu (`,`)** — plus **Drag & Drop** for images or folders.
+- **Fast & Smart Indexing**:
+  - Persistent raw-RGBA `blake3` disk thumbnail cache (`<0.1ms` warm load).
+  - Viewport-prioritized SIMD decoding (`fast_image_resize`) with bounded GPU LRU cache and idle-aware redraws (0% GPU when still).
+  - Automatic **duplicate exclusion** and header-only **small/icon filtering** (`<1280×720` skipped before decoding).
+- **4 Animated Layouts & Vim Controls**: Smooth spring transitions across **Grid** (`1`), **H-River** (`2`), **V-River** (`3`), and **Wave** (`4`), full horizontal + vertical trackpad scrolling, `hjkl` navigation, `/` live search, `F` favorites, `S` random shuffle, and `?` help overlay.
+- **Opt-In Theme Sync**: Async integration with `hellwal`, `wallust`, `matugen`, `pywal`, custom commands, or a fast built-in palette extractor.
 
-```bash
-cargo build --release
-./packaging/macos/bundle.sh target/release/setwall /Applications
-```
+---
 
-Then launch **Setwall** directly from **Spotlight**, **Raycast**, or **Applications** (no terminal window required).
+## Install
 
-### Linux Desktop Entry
+### Download Release (macOS & Linux)
 
-```bash
-install -Dm644 packaging/linux/setwall.desktop ~/.local/share/applications/setwall.desktop
-```
+Grab the latest tarball from **[GitHub Releases](https://github.com/dwskme/setwall/releases)**:
+- **macOS (Apple Silicon / Intel)**: Extract and drag `Setwall.app` into `/Applications`.
+- **Linux (`x86_64`)**: Copy `setwall` to `~/.local/bin/` and `setwall.desktop` to `~/.local/share/applications/`.
 
 ### Homebrew (macOS & Linux)
 
@@ -44,83 +46,57 @@ brew tap dwskme/tap
 brew install setwall
 ```
 
-### Cargo (from source)
-
-```bash
-cargo install --git https://github.com/dwskme/setwall --branch main
-```
-
-### Build Locally
+### Build from Source
 
 ```bash
 git clone https://github.com/dwskme/setwall.git
 cd setwall
 cargo build --release
-./target/release/setwall
+
+# macOS: build & install Setwall.app to /Applications
+./packaging/macos/bundle.sh target/release/setwall /Applications
+
+# Linux: install desktop entry
+install -Dm644 packaging/linux/setwall.desktop ~/.local/share/applications/setwall.desktop
 ```
 
 ---
 
-## Usage
-
-Launch with no arguments — Setwall opens your configured wallpaper folder (defaults to `~/Pictures/Wallpaper`) and auto-generates `~/.config/setwall/config.toml` on first run:
-
-```bash
-setwall
-```
-
-### Keybindings
+## Controls & Shortcuts
 
 | Key / Gesture | Action |
 | --- | --- |
 | `h` `j` `k` `l` / **Arrows** | Navigate & scroll |
-| **Trackpad / Wheel** | Vertical & horizontal smooth scrolling |
+| **Trackpad / Wheel** | Smooth vertical & horizontal scrolling |
 | `Ctrl` / `Cmd` + **Scroll** | Zoom thumbnail scale |
 | `1` `2` `3` `4` | Switch layout (Grid / H-River / V-River / Wave) |
 | `/` | Live search by filename |
-| `Enter` / **Left Click** | Apply wallpaper (and print path to `stdout`) |
+| `Enter` / **Left Click** | Apply wallpaper (also prints path to `stdout`) |
 | `Shift` / **Right Click** | Full-screen preview |
-| `S` | Apply a random wallpaper from current list |
+| `S` | Apply a random wallpaper |
 | `F` / `Shift+F` | Star/unstar favorite / filter favorites only |
-| **Drag Top Edge** | Move the borderless window anywhere on screen |
-| `A` / `O` / `R` | Add images / Choose folder / Rescan folder |
+| **Drag Top Edge** | Move the borderless window |
+| `A` / `O` / `R` | Add images / Choose folder / Rescan |
 | **Drag & Drop** | Drop images to import or drop a folder to switch |
-| `B` | Toggle transparent (`CLEAR`) vs subtle dark tint (`TINT`) |
-| `T` | Toggle opt-in theme/palette sync |
-| `P` | Toggle All Desktops vs Current Space (macOS) |
-| `Tab` / `M` | Pin or hide the top menu dock |
-| `?` | Toggle floating help overlay |
+| `,` | Open floating **Settings** menu |
+| `?` | Open floating **Help** overlay |
+| `Tab` / `M` | Pin or hide top dock |
 | `q` / `Esc` | Close overlay or quit |
-
-### Optional CLI Flags
-
-```text
-setwall [OPTIONS] [PATH]
-
-  --filename             Print only the filename to stdout
-  --print-only           Print selected path without applying wallpaper
-  --exit-on-apply        Exit immediately after applying a wallpaper
-  --width <PX>           Initial window width
-  --height <PX>          Initial window height
-  --min-width <PX>       Minimum image width to include (default: 1024)
-  --min-height <PX>      Minimum image height to include (default: 768)
-  --startup-effect <E>   Optional shader: none, glitch, blur, pixelate, reveal, shake, collapse
-  --keypress-effect <E>  Optional shader on apply
-  --exit-effect <E>      Optional shader on exit
-```
 
 ---
 
 ## Configuration
 
-Auto-generated at `~/.config/setwall/config.toml` (with automatic import if legacy `setwall.conf` exists):
+Auto-generated at `~/.config/setwall/config.toml` (and editable directly from the in-app **Settings** menu via `,`):
 
 ```toml
 [settings]
 width = 1280
 height = 720
-base_thumb_size = 200
-base_padding = 16.0
+min_width = 1280
+min_height = 720
+filter_small_images = true
+deduplicate = true
 transparent = true
 bg_opacity = 0.0
 exit_on_apply = false
@@ -141,18 +117,6 @@ backend = "auto" # auto | hellwal | wallust | matugen | pywal | builtin | custom
 
 ---
 
-## Releasing (Maintainers)
-
-1. Tag a release:
-   ```bash
-   git tag v0.2.0
-   git push origin v0.2.0
-   ```
-2. GitHub Actions (`.github/workflows/release.yml`) builds macOS (Apple Silicon + Intel) and Linux tarballs and publishes the GitHub Release with SHA256 checksums.
-3. Copy `packaging/homebrew/setwall.rb` into your `dwskme/homebrew-tap` repo under `Formula/setwall.rb` and paste the release SHA256 hashes.
-
----
-
 ## License
 
-MIT License — originally inspired by [danihek/hellpaper](https://github.com/danihek/hellpaper) (Copyright (c) 2025 danihek). See [LICENSE](LICENSE).
+MIT License — inspired by [danihek/hellpaper](https://github.com/danihek/hellpaper) (Copyright (c) 2025 danihek). See [LICENSE](LICENSE).
