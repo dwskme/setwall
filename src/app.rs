@@ -425,8 +425,30 @@ impl SetwallApp {
         let mut imported = 0usize;
         for src in files {
             if let Some(name) = src.file_name() {
-                let dst = self.wallpaper_dir.join(name);
-                if src != &dst && std::fs::copy(src, &dst).is_ok() {
+                let mut dst = self.wallpaper_dir.join(name);
+                if src == &dst {
+                    continue;
+                }
+                // Avoid overwriting an existing wallpaper with the same filename
+                if dst.exists() {
+                    let stem = src
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("wallpaper");
+                    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("");
+                    for n in 1u32..1000 {
+                        let candidate = if ext.is_empty() {
+                            self.wallpaper_dir.join(format!("{stem}_{n}"))
+                        } else {
+                            self.wallpaper_dir.join(format!("{stem}_{n}.{ext}"))
+                        };
+                        if !candidate.exists() {
+                            dst = candidate;
+                            break;
+                        }
+                    }
+                }
+                if std::fs::copy(src, &dst).is_ok() {
                     imported += 1;
                 }
             }

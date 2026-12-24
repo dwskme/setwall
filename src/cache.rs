@@ -58,6 +58,37 @@ impl DiskCache {
         buf.extend_from_slice(rgba);
         let _ = fs::write(path, buf);
     }
+
+    /// Prunes oldest cached thumbnails if total cache size exceeds `max_bytes` (default 500 MB).
+    pub fn prune_if_over(&self, max_bytes: u64) {
+        let Ok(read_dir) = fs::read_dir(&self.dir) else {
+            return;
+        };
+        let mut entries: Vec<(PathBuf, u64, std::time::SystemTime)> = Vec::new();
+        let mut total = 0u64;
+        for entry in read_dir.flatten() {
+            if let Ok(meta) = entry.metadata()
+                && meta.is_file()
+            {
+                let len = meta.len();
+                let mtime = meta.modified().unwrap_or(UNIX_EPOCH);
+                total += len;
+                entries.push((entry.path(), len, mtime));
+            }
+        }
+        if total <= max_bytes {
+            return;
+        }
+        entries.sort_by_key(|(_, _, mtime)| *mtime);
+        for (path, len, _) in entries {
+            if total <= max_bytes {
+                break;
+            }
+            if fs::remove_file(path).is_ok() {
+                total = total.saturating_sub(len);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

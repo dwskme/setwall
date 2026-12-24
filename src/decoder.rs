@@ -48,6 +48,9 @@ impl ImageDecoderPool {
         let (res_tx, res_rx) = unbounded::<DecodeResult>();
 
         let cache = Arc::new(DiskCache::new(cache_dir));
+        // Background cache hygiene on startup (500 MB cap)
+        let prune_cache = Arc::clone(&cache);
+        std::thread::spawn(move || prune_cache.prune_if_over(500 * 1024 * 1024));
 
         // Thumbnail worker threads
         for _ in 0..num_threads.max(1) {
