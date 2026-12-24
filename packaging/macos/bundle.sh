@@ -16,6 +16,10 @@ mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
 cp "$BIN_PATH" "$APP_DIR/Contents/MacOS/setwall"
 chmod 755 "$APP_DIR/Contents/MacOS/setwall"
+if command -v swiftc >/dev/null 2>&1 && [[ -f "$ROOT_DIR/packaging/macos/setwall_live.swift" ]]; then
+  swiftc -O "$ROOT_DIR/packaging/macos/setwall_live.swift" -o "$APP_DIR/Contents/MacOS/setwall-live"
+  chmod 755 "$APP_DIR/Contents/MacOS/setwall-live"
+fi
 cp "$ROOT_DIR/packaging/macos/Info.plist" "$APP_DIR/Contents/Info.plist"
 
 # Generate a minimalist squircle app icon (.icns) using Python + macOS iconutil

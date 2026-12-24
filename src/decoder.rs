@@ -128,6 +128,29 @@ impl ImageDecoderPool {
 }
 
 fn load_image_any(path: &Path) -> Option<DynamicImage> {
+    if crate::scanner::is_video_file(path) {
+        let tmp = std::env::temp_dir().join(format!(
+            "setwall_vid_{}_{}.png",
+            std::process::id(),
+            blake3::hash(path.to_string_lossy().as_bytes()).to_hex()
+        ));
+        let status = std::process::Command::new("ffmpeg")
+            .args(["-y", "-ss", "00:00:01", "-i"])
+            .arg(path)
+            .args(["-vframes", "1", "-f", "image2"])
+            .arg(&tmp)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .ok()?;
+        if status.success() {
+            let img = image::open(&tmp).ok();
+            let _ = std::fs::remove_file(&tmp);
+            return img;
+        }
+        return None;
+    }
+
     if let Ok(img) = image::open(path) {
         return Some(img);
     }

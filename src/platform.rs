@@ -137,6 +137,32 @@ pub fn sync_slideshow_timer(minutes: u32) {
 
 #[cfg(target_os = "macos")]
 fn apply_macos(path: &std::path::Path, mode: ApplyMode) {
+    // Always stop any running live-wallpaper helper first
+    let _ = Command::new("pkill")
+        .args(["-x", "setwall-live"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+
+    if crate::scanner::is_video_file(path) {
+        let sibling = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join("setwall-live")));
+        let bin = sibling
+            .filter(|p| p.exists())
+            .unwrap_or_else(|| PathBuf::from("setwall-live"));
+        if Command::new(bin)
+            .arg(path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .is_err()
+        {
+            eprintln!("[WARN] Failed to launch setwall-live helper for video wallpaper.");
+        }
+        return;
+    }
+
     // Pass path via argv (`on run argv`) so arbitrary filenames/quotes can never inject code.
     let script = match mode {
         ApplyMode::AllDesktops => {
@@ -177,6 +203,26 @@ fn cmd_exists(bin: &str) -> bool {
 
 #[cfg(target_os = "linux")]
 fn apply_linux(path: &std::path::Path) {
+    let _ = Command::new("pkill")
+        .args(["-x", "mpvpaper"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+
+    if crate::scanner::is_video_file(path) {
+        if cmd_exists("mpvpaper") {
+            let _ = Command::new("mpvpaper")
+                .args(["-o", "no-audio loop", "*"])
+                .arg(path)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn();
+            return;
+        }
+        eprintln!("[WARN] Install mpvpaper for live video wallpapers on Linux.");
+        return;
+    }
+
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
     let desktop_lower = desktop.to_ascii_lowercase();
 
