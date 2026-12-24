@@ -27,6 +27,8 @@
   - Viewport-prioritized SIMD decoding (`fast_image_resize`) with bounded GPU LRU cache and idle-aware redraws (0% GPU when still).
   - Automatic **duplicate exclusion** and header-only **small/icon filtering** (`<1280×720` skipped before decoding).
 - **4 Animated Layouts & Vim Controls**: Smooth spring transitions across **Grid** (`1`), **H-River** (`2`), **V-River** (`3`), and **Wave** (`4`), full horizontal + vertical trackpad scrolling, `hjkl` navigation, `/` live search, `F` favorites, `S` random shuffle, and `?` help overlay.
+- **Live Wallpapers**: Drop `.mp4`, `.webm`, or `.mov` videos right into your wallpaper folder — thumbnails are auto-extracted via `ffmpeg` and played smoothly via a native desktop-level `AVPlayer` helper on macOS (`setwall-live`) or `mpvpaper` on Linux.
+- **Zero-RAM Slideshow**: Toggle `SLIDESHOW: OFF / 15M / 30M / 60M` in the Settings menu (`,`) or run `setwall --slideshow 30` — installs a native macOS `launchd` / Linux `systemd --user` timer (`0 MB` RAM between switches).
 - **Opt-In Theme Sync**: Async integration with `hellwal`, `wallust`, `matugen`, `pywal`, custom commands, or a fast built-in palette extractor.
 
 ---
@@ -78,7 +80,7 @@ install -Dm644 packaging/linux/setwall.desktop ~/.local/share/applications/setwa
 | **Drag Top Edge** | Move the borderless window |
 | `A` / `O` / `R` | Add images / Choose folder / Rescan |
 | **Drag & Drop** | Drop images to import or drop a folder to switch |
-| `,` | Open floating **Settings** menu |
+| `,` | Open floating **Settings** menu (Slideshow, Deduplicate, Small Filter, Theme Sync, Effects) |
 | `?` | Open floating **Help** overlay |
 | `Tab` / `M` | Pin or hide top dock |
 | `q` / `Esc` | Close overlay or quit |
