@@ -1,3 +1,4 @@
+use crate::config::WallpaperFit;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -24,20 +25,56 @@ impl ApplyMode {
 }
 
 /// Applies the wallpaper synchronously (used by headless `--random` slideshow mode).
-pub fn apply_wallpaper_sync(path: &std::path::Path, mode: ApplyMode) {
+pub fn apply_wallpaper_sync(path: &std::path::Path, mode: ApplyMode, fit: WallpaperFit) {
     #[cfg(target_os = "macos")]
-    apply_macos(path, mode);
+    apply_macos(path, mode, fit);
 
     #[cfg(target_os = "linux")]
     {
         let _ = mode;
-        apply_linux(path);
+        apply_linux(path, fit);
     }
 }
 
 /// Applies the wallpaper asynchronously on a background thread so the UI never stalls.
-pub fn apply_wallpaper_async(path: PathBuf, mode: ApplyMode) {
-    std::thread::spawn(move || apply_wallpaper_sync(&path, mode));
+pub fn apply_wallpaper_async(path: PathBuf, mode: ApplyMode, fit: WallpaperFit) {
+    std::thread::spawn(move || apply_wallpaper_sync(&path, mode, fit));
+}
+
+/// Moves a file to the OS Trash (macOS Finder Trash / Linux `gio trash`), falling back to remove_file.
+pub fn trash_file(path: &std::path::Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let script = "on run argv\n\
+                      tell application \"Finder\" to delete POSIX file (item 1 of argv)\n\
+                      end run";
+        if let Ok(s) = Command::new("osascript")
+            .args(["-e", script])
+            .arg(path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            && s.success()
+        {
+            return true;
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(s) = Command::new("gio")
+            .arg("trash")
+            .arg(path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            && s.success()
+        {
+            return true;
+        }
+    }
+
+    std::fs::remove_file(path).is_ok()
 }
 
 /// Installs or removes a zero-RAM OS background timer (macOS LaunchAgent / Linux systemd --user)
@@ -136,7 +173,7 @@ pub fn sync_slideshow_timer(minutes: u32) {
 }
 
 #[cfg(target_os = "macos")]
-fn apply_macos(path: &std::path::Path, mode: ApplyMode) {
+fn apply_macos(path: &std::path::Path, mode: ApplyMode, fit: WallpaperFit) {
     // Always stop any running live-wallpaper helper first
     let _ = Command::new("pkill")
         .args(["-x", "setwall-live"])
@@ -163,30 +200,50 @@ fn apply_macos(path: &std::path::Path, mode: ApplyMode) {
         return;
     }
 
-    // Pass path via argv (`on run argv`) so arbitrary filenames/quotes can never inject code.
-    let script = match mode {
-        ApplyMode::AllDesktops => {
-            "on run argv\n\
-             tell application \"System Events\" to set picture of every desktop to POSIX file (item 1 of argv)\n\
-             end run"
-        }
-        ApplyMode::CurrentSpace => {
-            "on run argv\n\
-             tell application \"System Events\" to set picture of current desktop to POSIX file (item 1 of argv)\n\
-             end run"
-        }
+    // Native AppKit NSWorkspace via built-in macOS JXA: supports Fill/Fit/Stretch/Center directly.
+    // NSImageScaling: 3 = ProportionallyUpOrDown (Fill/Crop), 0 = ProportionallyDown (Fit),
+    // 1 = AxesIndependently (Stretch), 2 = None (Center).
+    let (scaling, allow_clip) = match fit {
+        WallpaperFit::Fill => ("3", "true"),
+        WallpaperFit::Fit => ("0", "false"),
+        WallpaperFit::Stretch => ("1", "false"),
+        WallpaperFit::Center => ("2", "false"),
     };
+    let all_screens = if mode == ApplyMode::AllDesktops {
+        "true"
+    } else {
+        "false"
+    };
+    let jxa = r#"
+ObjC.import('AppKit');
+function run(argv) {
+  var url = $.NSURL.fileURLWithPath(argv[0]);
+  var all = argv[1] === 'true';
+  var scaling = parseInt(argv[2], 10);
+  var clip = argv[3] === 'true';
+  var ws = $.NSWorkspace.sharedWorkspace;
+  var opts = $.NSMutableDictionary.dictionary;
+  opts.setObjectForKey($(scaling), $.NSWorkspaceDesktopImageScalingKey);
+  opts.setObjectForKey($(clip), $.NSWorkspaceDesktopImageAllowClippingKey);
+  var screens = all ? $.NSScreen.screens : $.NSArray.arrayWithObject($.NSScreen.mainScreen);
+  for (var i = 0; i < screens.count; i++) {
+    ws.setDesktopImageURLForScreenOptionsError(url, screens.objectAtIndex(i), opts, null);
+  }
+}
+"#;
 
     let res = Command::new("osascript")
-        .arg("-e")
-        .arg(script)
+        .args(["-l", "JavaScript", "-e", jxa])
         .arg(path)
+        .arg(all_screens)
+        .arg(scaling)
+        .arg(allow_clip)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
 
     if !matches!(res, Ok(s) if s.success()) {
-        eprintln!("[WARN] Failed to apply wallpaper on macOS via osascript.");
+        eprintln!("[WARN] Failed to apply wallpaper on macOS via NSWorkspace.");
     }
 }
 
@@ -202,7 +259,7 @@ fn cmd_exists(bin: &str) -> bool {
 }
 
 #[cfg(target_os = "linux")]
-fn apply_linux(path: &std::path::Path) {
+fn apply_linux(path: &std::path::Path, fit: WallpaperFit) {
     let _ = Command::new("pkill")
         .args(["-x", "mpvpaper"])
         .stdout(Stdio::null())
@@ -227,8 +284,14 @@ fn apply_linux(path: &std::path::Path) {
     let desktop_lower = desktop.to_ascii_lowercase();
 
     if cmd_exists("swww") {
+        let resize = match fit {
+            WallpaperFit::Fill => "crop",
+            WallpaperFit::Fit => "fit",
+            WallpaperFit::Stretch => "stretch",
+            WallpaperFit::Center => "no",
+        };
         let _ = Command::new("swww")
-            .arg("img")
+            .args(["img", "--resize", resize])
             .arg(path)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -238,6 +301,20 @@ fn apply_linux(path: &std::path::Path) {
 
     if desktop_lower.contains("gnome") && cmd_exists("gsettings") {
         let uri = format!("file://{}", path.display());
+        let opt = match fit {
+            WallpaperFit::Fill => "zoom",
+            WallpaperFit::Fit => "scaled",
+            WallpaperFit::Stretch => "stretched",
+            WallpaperFit::Center => "centered",
+        };
+        let _ = Command::new("gsettings")
+            .args([
+                "set",
+                "org.gnome.desktop.background",
+                "picture-options",
+                opt,
+            ])
+            .status();
         let _ = Command::new("gsettings")
             .args(["set", "org.gnome.desktop.background", "picture-uri", &uri])
             .status();
@@ -262,11 +339,17 @@ fn apply_linux(path: &std::path::Path) {
     }
 
     if std::env::var_os("WAYLAND_DISPLAY").is_some() && cmd_exists("swaybg") {
+        let mode_arg = match fit {
+            WallpaperFit::Fill => "fill",
+            WallpaperFit::Fit => "fit",
+            WallpaperFit::Stretch => "stretch",
+            WallpaperFit::Center => "center",
+        };
         let _ = Command::new("pkill").args(["-x", "swaybg"]).status();
         let _ = Command::new("swaybg")
             .arg("-i")
             .arg(path)
-            .args(["-m", "fill"])
+            .args(["-m", mode_arg])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn();
@@ -274,7 +357,13 @@ fn apply_linux(path: &std::path::Path) {
     }
 
     if cmd_exists("feh") {
-        let _ = Command::new("feh").arg("--bg-fill").arg(path).status();
+        let flag = match fit {
+            WallpaperFit::Fill => "--bg-fill",
+            WallpaperFit::Fit => "--bg-max",
+            WallpaperFit::Stretch => "--bg-scale",
+            WallpaperFit::Center => "--bg-center",
+        };
+        let _ = Command::new("feh").arg(flag).arg(path).status();
         return;
     }
 

@@ -138,3 +138,75 @@ pub fn scan_wallpapers(
     entries.sort_by(|a, b| a.filename_lower.cmp(&b.filename_lower));
     entries
 }
+
+/// Scans `root` and returns all redundant duplicate file paths (keeping the shallowest/cleanest copy).
+pub fn find_duplicate_files(root: &Path) -> Vec<PathBuf> {
+    let mut raw_paths: Vec<(usize, PathBuf)> = Vec::new();
+    if !root.exists() {
+        return Vec::new();
+    }
+    let walker = WalkDir::new(root)
+        .follow_links(true)
+        .into_iter()
+        .filter_entry(|e| e.depth() == 0 || !is_hidden(e));
+
+    for entry in walker.flatten() {
+        if entry.file_type().is_file() {
+            let p = entry.into_path();
+            if is_supported_image(&p) {
+                raw_paths.push((entry_depth(&p, root), p));
+            }
+        }
+    }
+    raw_paths.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+
+    let mut size_first_path: HashMap<u64, PathBuf> = HashMap::new();
+    let mut seen_hashes: HashSet<(u64, [u8; 32])> = HashSet::new();
+    let mut duplicates = Vec::new();
+
+    for (_, path) in raw_paths {
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        let size = meta.len();
+        if let Some(first) = size_first_path.get(&size) {
+            if let Some(h0) = quick_content_hash(first) {
+                seen_hashes.insert((size, h0));
+            }
+            if let Some(h) = quick_content_hash(&path)
+                && !seen_hashes.insert((size, h))
+            {
+                duplicates.push(path);
+            }
+        } else {
+            size_first_path.insert(size, path);
+        }
+    }
+    duplicates
+}
+
+fn entry_depth(path: &Path, root: &Path) -> usize {
+    path.strip_prefix(root)
+        .map(|rel| rel.components().count())
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_exact_duplicates_keeping_shallowest() {
+        let tmp = std::env::temp_dir().join("setwall_test_dupes");
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("sub")).unwrap();
+        let data = vec![7u8; 8192];
+        fs::write(tmp.join("a.png"), &data).unwrap();
+        fs::write(tmp.join("sub/a_copy.png"), &data).unwrap();
+
+        let dupes = find_duplicate_files(&tmp);
+        assert_eq!(dupes.len(), 1);
+        assert!(dupes[0].ends_with("sub/a_copy.png"));
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}

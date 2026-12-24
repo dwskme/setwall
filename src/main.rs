@@ -48,7 +48,11 @@ fn main() {
                 println!("{}", entry.path.display());
             }
             if !cli.print_only {
-                platform::apply_wallpaper_sync(&entry.path, platform::ApplyMode::AllDesktops);
+                platform::apply_wallpaper_sync(
+                    &entry.path,
+                    platform::ApplyMode::AllDesktops,
+                    config.settings.fit_mode,
+                );
                 theme::sync_theme_async(entry.path.clone(), config.theme_sync.clone());
             }
         }

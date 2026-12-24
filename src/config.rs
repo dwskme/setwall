@@ -24,6 +24,36 @@ pub struct ThemeConfig {
     pub text: [u8; 4],
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WallpaperFit {
+    #[default]
+    Fill,
+    Fit,
+    Stretch,
+    Center,
+}
+
+impl WallpaperFit {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Fill => Self::Fit,
+            Self::Fit => Self::Stretch,
+            Self::Stretch => Self::Center,
+            Self::Center => Self::Fill,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fill => "FILL (CROP)",
+            Self::Fit => "FIT",
+            Self::Stretch => "STRETCH",
+            Self::Center => "CENTER",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SettingsConfig {
@@ -43,6 +73,8 @@ pub struct SettingsConfig {
     pub transparent: bool,
     pub bg_opacity: f32,
     pub exit_on_apply: bool,
+    pub confirm_delete: bool,
+    pub fit_mode: WallpaperFit,
     pub slideshow_minutes: u32,
     pub default_dir: Option<PathBuf>,
     pub favorites: Vec<String>,
@@ -108,6 +140,8 @@ impl Default for SettingsConfig {
             transparent: true,
             bg_opacity: 0.0,
             exit_on_apply: false,
+            confirm_delete: true,
+            fit_mode: WallpaperFit::Fill,
             slideshow_minutes: 0,
             default_dir: None,
             favorites: Vec::new(),
