@@ -22,7 +22,11 @@ fn main() {
     config.apply_cli(&cli);
 
     let wallpaper_dir = config.resolve_wallpaper_dir(&cli);
-    let entries = scan_wallpapers(&wallpaper_dir, config.settings.max_wallpapers);
+    let entries = scan_wallpapers(
+        &wallpaper_dir,
+        config.settings.max_wallpapers,
+        config.settings.deduplicate,
+    );
 
     let event_loop = EventLoop::new().expect("create winit event loop");
     event_loop.set_control_flow(ControlFlow::Wait);

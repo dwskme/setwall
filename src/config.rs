@@ -32,6 +32,8 @@ pub struct SettingsConfig {
     pub max_wallpapers: usize,
     pub min_width: u32,
     pub min_height: u32,
+    pub filter_small_images: bool,
+    pub deduplicate: bool,
     pub base_thumb_size: u32,
     pub base_padding: f32,
     pub border_thickness_bloom: f32,
@@ -42,6 +44,7 @@ pub struct SettingsConfig {
     pub bg_opacity: f32,
     pub exit_on_apply: bool,
     pub default_dir: Option<PathBuf>,
+    pub favorites: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -91,8 +94,10 @@ impl Default for SettingsConfig {
             width: 1280,
             height: 720,
             max_wallpapers: 10_000,
-            min_width: 1024,
-            min_height: 768,
+            min_width: 1280,
+            min_height: 720,
+            filter_small_images: true,
+            deduplicate: true,
             base_thumb_size: 200,
             base_padding: 16.0,
             border_thickness_bloom: 3.0,
@@ -103,6 +108,7 @@ impl Default for SettingsConfig {
             bg_opacity: 0.0,
             exit_on_apply: false,
             default_dir: None,
+            favorites: Vec::new(),
         }
     }
 }

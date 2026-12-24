@@ -22,6 +22,21 @@ Inspired by [danihek/hellpaper](https://github.com/danihek/hellpaper) and the `r
 
 ## Installation
 
+### macOS App Bundle (Spotlight / Launchpad)
+
+```bash
+cargo build --release
+./packaging/macos/bundle.sh target/release/setwall /Applications
+```
+
+Then launch **Setwall** directly from **Spotlight**, **Raycast**, or **Applications** (no terminal window required).
+
+### Linux Desktop Entry
+
+```bash
+install -Dm644 packaging/linux/setwall.desktop ~/.local/share/applications/setwall.desktop
+```
+
 ### Homebrew (macOS & Linux)
 
 ```bash
@@ -65,6 +80,9 @@ setwall
 | `/` | Live search by filename |
 | `Enter` / **Left Click** | Apply wallpaper (and print path to `stdout`) |
 | `Shift` / **Right Click** | Full-screen preview |
+| `S` | Apply a random wallpaper from current list |
+| `F` / `Shift+F` | Star/unstar favorite / filter favorites only |
+| **Drag Top Edge** | Move the borderless window anywhere on screen |
 | `A` / `O` / `R` | Add images / Choose folder / Rescan folder |
 | **Drag & Drop** | Drop images to import or drop a folder to switch |
 | `B` | Toggle transparent (`CLEAR`) vs subtle dark tint (`TINT`) |

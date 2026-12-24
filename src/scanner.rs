@@ -1,3 +1,6 @@
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use walkdir::{DirEntry, WalkDir};
 
@@ -26,14 +29,25 @@ fn is_supported_image(path: &Path) -> bool {
     )
 }
 
-pub fn scan_wallpapers(root: &Path, max_wallpapers: usize) -> Vec<WallpaperEntry> {
-    let mut entries = Vec::new();
+fn quick_content_hash(path: &Path) -> Option<[u8; 32]> {
+    let mut file = File::open(path).ok()?;
+    let mut buf = [0u8; 16 * 1024];
+    let n = file.read(&mut buf).ok()?;
+    Some(*blake3::hash(&buf[..n]).as_bytes())
+}
+
+pub fn scan_wallpapers(
+    root: &Path,
+    max_wallpapers: usize,
+    deduplicate: bool,
+) -> Vec<WallpaperEntry> {
+    let mut raw_paths: Vec<(usize, PathBuf)> = Vec::new();
     if !root.exists() {
         eprintln!(
             "[WARN] Wallpaper directory does not exist: {}",
             root.display()
         );
-        return entries;
+        return Vec::new();
     }
 
     let walker = WalkDir::new(root)
@@ -42,16 +56,62 @@ pub fn scan_wallpapers(root: &Path, max_wallpapers: usize) -> Vec<WallpaperEntry
         .filter_entry(|e| e.depth() == 0 || !is_hidden(e));
 
     for entry in walker.flatten() {
-        if entries.len() >= max_wallpapers {
-            break;
-        }
         if !entry.file_type().is_file() {
             continue;
         }
+        let depth = entry.depth();
         let path = entry.into_path();
         if !is_supported_image(&path) {
             continue;
         }
+        raw_paths.push((depth, path));
+    }
+
+    // Sort by (depth, lowercase filename) so shallower/cleaner copies win during deduplication
+    raw_paths.sort_by(|a, b| {
+        let an =
+            a.1.file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+        let bn =
+            b.1.file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+        a.0.cmp(&b.0).then_with(|| an.cmp(&bn))
+    });
+
+    // Two-stage fast deduplication: group by byte size first, only hash first 16KB on size collision
+    let mut size_first_path: HashMap<u64, PathBuf> = HashMap::new();
+    let mut seen_hashes: HashSet<(u64, [u8; 32])> = HashSet::new();
+    let mut entries = Vec::new();
+
+    for (_, path) in raw_paths {
+        if entries.len() >= max_wallpapers {
+            break;
+        }
+
+        if deduplicate && let Ok(meta) = fs::metadata(&path) {
+            let size = meta.len();
+            if size < 4 * 1024 {
+                // Skip tiny <4KB icon/placeholder files immediately
+                continue;
+            }
+            if let Some(first) = size_first_path.get(&size) {
+                if let Some(h0) = quick_content_hash(first) {
+                    seen_hashes.insert((size, h0));
+                }
+                if let Some(h) = quick_content_hash(&path)
+                    && !seen_hashes.insert((size, h))
+                {
+                    continue;
+                }
+            } else {
+                size_first_path.insert(size, path.clone());
+            }
+        }
+
         let filename = path
             .file_name()
             .and_then(|n| n.to_str())

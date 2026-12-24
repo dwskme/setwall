@@ -46,6 +46,11 @@ jobs:
           mkdir -p dist
           cp target/${{ matrix.target }}/release/setwall dist/
           cp README.md LICENSE dist/
+          if [[ "${{ runner.os }}" == "macOS" ]]; then
+            bash packaging/macos/bundle.sh target/${{ matrix.target }}/release/setwall dist
+          else
+            cp packaging/linux/setwall.desktop dist/
+          fi
           tar -czf ${{ matrix.asset }} -C dist .
           shasum -a 256 ${{ matrix.asset }} > ${{ matrix.asset }}.sha256
 

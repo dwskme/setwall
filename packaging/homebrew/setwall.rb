@@ -1,7 +1,7 @@
 class Setwall < Formula
   desc "Fast, borderless, GPU-accelerated wallpaper picker for macOS and Linux"
   homepage "https://github.com/dwskme/setwall"
-  version "0.2.0"
+  version "0.3.0"
   license "MIT"
 
   on_macos do

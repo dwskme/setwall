@@ -20,6 +20,7 @@ use winit::window::{Window, WindowId};
 
 const HELP_UI_SLOT: usize = 100;
 const SEARCH_UI_SLOT: usize = 101;
+const SETTINGS_BASE_SLOT: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum MenuAction {
@@ -27,9 +28,25 @@ enum MenuAction {
     ChooseFolder,
     Rescan,
     CycleLayout,
-    ToggleTransparency,
-    ToggleThemeSync,
+    ToggleSettings,
     ToggleHelp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SettingItem {
+    Transparent,
+    Deduplicate,
+    FilterSmall,
+    ThemeSync,
+    ExitOnApply,
+    Bloom,
+    Particles,
+}
+
+struct SettingRow {
+    slot: usize,
+    item: SettingItem,
+    rect: Rect,
 }
 
 struct MenuButton {
@@ -80,7 +97,9 @@ pub struct SetwallApp {
 
     hovered_index: Option<usize>,
     hovered_button: Option<MenuAction>,
+    hovered_setting: Option<SettingItem>,
     menu_buttons: Vec<MenuButton>,
+    setting_rows: Vec<SettingRow>,
     dock_anim: f32,
     dock_pinned: bool,
     mouse_pos: (f32, f32),
@@ -88,6 +107,8 @@ pub struct SetwallApp {
 
     is_searching: bool,
     search_query: String,
+    favorites_only: bool,
+    show_settings: bool,
     show_help: bool,
 
     preview_index: Option<usize>,
@@ -139,12 +160,17 @@ impl SetwallApp {
         wallpaper_dir: PathBuf,
         entries: Vec<WallpaperEntry>,
     ) -> Self {
+        let (min_w, min_h) = if config.settings.filter_small_images {
+            (config.settings.min_width, config.settings.min_height)
+        } else {
+            (0, 0)
+        };
         let decoder = ImageDecoderPool::new(
             config.settings.max_threads,
             Config::cache_dir(),
             config.settings.base_thumb_size,
-            config.settings.min_width,
-            config.settings.min_height,
+            min_w,
+            min_h,
         );
 
         let anims = spawn_anims(entries.len(), config.settings.base_thumb_size as f32);
@@ -171,13 +197,17 @@ impl SetwallApp {
             smooth_scroll_y: 0.0,
             hovered_index: None,
             hovered_button: None,
+            hovered_setting: None,
             menu_buttons: Vec::new(),
+            setting_rows: Vec::new(),
             dock_anim: 0.0,
             dock_pinned: false,
             mouse_pos: (0.0, 200.0),
             modifiers: ModifiersState::empty(),
             is_searching: false,
             search_query: String::new(),
+            favorites_only: false,
+            show_settings: false,
             show_help: false,
             preview_index: None,
             closing_preview_index: None,
@@ -235,24 +265,13 @@ impl SetwallApp {
         // Transparent label background so the glassmorphic pill shows through cleanly
         let label_bg = [0, 0, 0, 0];
         let fg = self.config.theme.text;
-        let glass_label = if self.config.settings.transparent {
-            "CLEAR"
-        } else {
-            "TINT"
-        };
-        let theme_label = if self.config.theme_sync.enabled {
-            "THEME:ON"
-        } else {
-            "THEME:OFF"
-        };
-        let specs: [(usize, MenuAction, &str, f32); 7] = [
+        let specs: [(usize, MenuAction, &str, f32); 6] = [
             (0, MenuAction::AddPictures, "+ ADD", 70.0),
             (1, MenuAction::ChooseFolder, "FOLDER", 78.0),
             (2, MenuAction::Rescan, "RESCAN", 78.0),
             (3, MenuAction::CycleLayout, self.layout.label(), 88.0),
-            (4, MenuAction::ToggleTransparency, glass_label, 72.0),
-            (5, MenuAction::ToggleThemeSync, theme_label, 108.0),
-            (6, MenuAction::ToggleHelp, "?", 34.0),
+            (4, MenuAction::ToggleSettings, "SET", 54.0),
+            (5, MenuAction::ToggleHelp, "?", 34.0),
         ];
 
         self.menu_buttons.clear();
@@ -266,6 +285,60 @@ impl SetwallApp {
             });
         }
 
+        let on_off = |b: bool| if b { "ON" } else { "OFF" };
+        let setting_specs: [(SettingItem, String); 7] = [
+            (
+                SettingItem::Transparent,
+                format!(
+                    "TRANSPARENT BG: {}",
+                    on_off(self.config.settings.transparent)
+                ),
+            ),
+            (
+                SettingItem::Deduplicate,
+                format!(
+                    "HIDE DUPLICATES: {}",
+                    on_off(self.config.settings.deduplicate)
+                ),
+            ),
+            (
+                SettingItem::FilterSmall,
+                format!(
+                    "SKIP SMALL <720P: {}",
+                    on_off(self.config.settings.filter_small_images)
+                ),
+            ),
+            (
+                SettingItem::ThemeSync,
+                format!("THEME SYNC: {}", on_off(self.config.theme_sync.enabled)),
+            ),
+            (
+                SettingItem::ExitOnApply,
+                format!(
+                    "EXIT ON APPLY: {}",
+                    on_off(self.config.settings.exit_on_apply)
+                ),
+            ),
+            (
+                SettingItem::Bloom,
+                format!("HOVER BLOOM: {}", on_off(self.config.effects.bloom)),
+            ),
+            (
+                SettingItem::Particles,
+                format!("CLICK PARTICLES: {}", on_off(self.config.effects.particles)),
+            ),
+        ];
+        self.setting_rows.clear();
+        for (i, (item, text)) in setting_specs.into_iter().enumerate() {
+            let slot = SETTINGS_BASE_SLOT + i;
+            renderer.upload_ui_label(slot, &text, 340, 34, label_bg, fg);
+            self.setting_rows.push(SettingRow {
+                slot,
+                item,
+                rect: Rect::default(),
+            });
+        }
+
         let help_lines = [
             "SETWALL  --  KEYS & SETUP",
             "",
@@ -274,16 +347,17 @@ impl SetwallApp {
             "/               SEARCH BY FILENAME",
             "ENTER / LMB     APPLY WALLPAPER",
             "SHIFT / RMB     FULLSCREEN PREVIEW",
+            "S               APPLY RANDOM WALLPAPER",
+            "F / SHIFT+F     FAVORITE / FILTER FAVORITES",
             "A / O / R       ADD IMAGES / FOLDER / RESCAN",
-            "B               TOGGLE CLEAR / TINTED BG",
-            "T / P           TOGGLE THEME SYNC / APPLY MODE",
-            "TAB OR M        PIN / HIDE TOP MENU",
+            "B / T / P       TINT / THEME SYNC / APPLY MODE",
+            "TAB OR M        PIN TOP DOCK  (DRAG TO MOVE)",
             "Q OR ESC        QUIT / CLOSE OVERLAY",
             "",
             "DRAG & DROP IMAGES OR A FOLDER ONTO WINDOW",
             "CONFIG: ~/.CONFIG/SETWALL/CONFIG.TOML",
         ];
-        renderer.upload_ui_multiline(HELP_UI_SLOT, &help_lines, 560, 360, [0, 0, 0, 0], fg);
+        renderer.upload_ui_multiline(HELP_UI_SLOT, &help_lines, 560, 384, [0, 0, 0, 0], fg);
     }
 
     fn refresh_search_pill(&mut self) {
@@ -306,7 +380,26 @@ impl SetwallApp {
     }
 
     fn rescan_folder(&mut self) {
-        self.entries = scan_wallpapers(&self.wallpaper_dir, self.config.settings.max_wallpapers);
+        self.entries = scan_wallpapers(
+            &self.wallpaper_dir,
+            self.config.settings.max_wallpapers,
+            self.config.settings.deduplicate,
+        );
+        let (min_w, min_h) = if self.config.settings.filter_small_images {
+            (
+                self.config.settings.min_width,
+                self.config.settings.min_height,
+            )
+        } else {
+            (0, 0)
+        };
+        self.decoder = ImageDecoderPool::new(
+            self.config.settings.max_threads,
+            Config::cache_dir(),
+            self.config.settings.base_thumb_size,
+            min_w,
+            min_h,
+        );
         self.anims = spawn_anims(
             self.entries.len(),
             self.config.settings.base_thumb_size as f32,
@@ -386,24 +479,108 @@ impl SetwallApp {
                 self.update_window_title();
                 self.needs_redraw = true;
             }
-            MenuAction::ToggleTransparency => {
-                self.config.settings.transparent = !self.config.settings.transparent;
-                self.config.save();
-                self.refresh_menu_bar();
-                self.needs_redraw = true;
-            }
-            MenuAction::ToggleThemeSync => {
-                self.config.theme_sync.enabled = !self.config.theme_sync.enabled;
-                self.config.save();
-                self.refresh_menu_bar();
-                self.update_window_title();
+            MenuAction::ToggleSettings => {
+                self.show_settings = !self.show_settings;
+                if self.show_settings {
+                    self.show_help = false;
+                }
                 self.needs_redraw = true;
             }
             MenuAction::ToggleHelp => {
                 self.show_help = !self.show_help;
+                if self.show_help {
+                    self.show_settings = false;
+                }
                 self.needs_redraw = true;
             }
         }
+    }
+
+    fn toggle_setting(&mut self, item: SettingItem) {
+        let mut needs_rescan = false;
+        match item {
+            SettingItem::Transparent => {
+                self.config.settings.transparent = !self.config.settings.transparent;
+            }
+            SettingItem::Deduplicate => {
+                self.config.settings.deduplicate = !self.config.settings.deduplicate;
+                needs_rescan = true;
+            }
+            SettingItem::FilterSmall => {
+                self.config.settings.filter_small_images =
+                    !self.config.settings.filter_small_images;
+                needs_rescan = true;
+            }
+            SettingItem::ThemeSync => {
+                self.config.theme_sync.enabled = !self.config.theme_sync.enabled;
+            }
+            SettingItem::ExitOnApply => {
+                self.config.settings.exit_on_apply = !self.config.settings.exit_on_apply;
+            }
+            SettingItem::Bloom => {
+                self.config.effects.bloom = !self.config.effects.bloom;
+            }
+            SettingItem::Particles => {
+                self.config.effects.particles = !self.config.effects.particles;
+            }
+        }
+        self.config.save();
+        self.refresh_menu_bar();
+        if needs_rescan {
+            self.rescan_folder();
+        }
+        self.needs_redraw = true;
+    }
+
+    fn is_favorite(&self, entry_idx: usize) -> bool {
+        self.entries
+            .get(entry_idx)
+            .map(|e| {
+                let p = e.path.to_string_lossy();
+                self.config
+                    .settings
+                    .favorites
+                    .iter()
+                    .any(|f| f == p.as_ref())
+            })
+            .unwrap_or(false)
+    }
+
+    fn toggle_favorite(&mut self, entry_idx: usize) {
+        let Some(entry) = self.entries.get(entry_idx) else {
+            return;
+        };
+        let path_str = entry.path.to_string_lossy().into_owned();
+        if let Some(pos) = self
+            .config
+            .settings
+            .favorites
+            .iter()
+            .position(|f| f == &path_str)
+        {
+            self.config.settings.favorites.remove(pos);
+        } else {
+            self.config.settings.favorites.push(path_str);
+        }
+        self.config.save();
+        if self.favorites_only {
+            self.rebuild_filter();
+        }
+        self.needs_redraw = true;
+    }
+
+    fn apply_random(&mut self, event_loop: &ActiveEventLoop) {
+        if self.filtered.is_empty() {
+            return;
+        }
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() as usize)
+            .unwrap_or(0);
+        let pick = self.filtered[nanos % self.filtered.len()];
+        self.hovered_index = Some(pick);
+        self.apply_selected(pick, event_loop);
+        self.update_window_title();
     }
 
     fn rebuild_filter(&mut self) {
@@ -411,6 +588,9 @@ impl SetwallApp {
         let q = self.search_query.to_ascii_lowercase();
         for (i, entry) in self.entries.iter().enumerate() {
             if !self.anims[i].valid {
+                continue;
+            }
+            if self.favorites_only && !self.is_favorite(i) {
                 continue;
             }
             if q.is_empty() || entry.filename_lower.contains(&q) {
@@ -582,7 +762,8 @@ impl SetwallApp {
 
         let mut uploaded_any = false;
         let mut invalidated_any = false;
-        for _ in 0..8 {
+        // Drain up to 16 decoded thumbnails per frame for snappy scrolling
+        for _ in 0..16 {
             let Ok(res) = self.decoder.rx.try_recv() else {
                 break;
             };
@@ -593,10 +774,14 @@ impl SetwallApp {
                     height,
                     rgba,
                 } => {
+                    // Clear from in-flight set so if GPU LRU later evicts this thumbnail,
+                    // scrolling back will reload it instantaneously from the disk cache!
+                    self.requested_thumbs.remove(&index);
                     renderer.upload_thumb(index, width, height, &rgba);
                     uploaded_any = true;
                 }
                 DecodeResult::ThumbInvalid { index } => {
+                    self.requested_thumbs.remove(&index);
                     if let Some(a) = self.anims.get_mut(index) {
                         a.valid = false;
                     }
@@ -735,20 +920,33 @@ impl SetwallApp {
                 draw_rect.h += grow;
             }
 
+            let entry_path_str = self.entries[entry_idx].path.to_string_lossy();
+            let is_fav = self
+                .config
+                .settings
+                .favorites
+                .iter()
+                .any(|f| f == entry_path_str.as_ref());
             let fill = lerp_rgba(idle_col, hover_col, anim.hover);
-            let border = [
-                border_col[0],
-                border_col[1],
-                border_col[2],
-                if is_hovered { 0.9 * anim.hover } else { 0.0 },
-            ];
+            let border = if is_hovered {
+                [
+                    border_col[0],
+                    border_col[1],
+                    border_col[2],
+                    0.9 * anim.hover,
+                ]
+            } else if is_fav {
+                [0.98, 0.80, 0.35, 0.85]
+            } else {
+                [0.0; 4]
+            };
 
             let card = DrawCard {
                 rect: draw_rect,
                 fill_color: fill,
                 border_color: border,
                 radius: 12.0 * self.master_scale.clamp(0.6, 1.5),
-                border_width: if is_hovered { 2.0 } else { 0.0 },
+                border_width: if is_hovered || is_fav { 2.0 } else { 0.0 },
                 texture_id: if has_tex { Some(entry_idx) } else { None },
                 ui_texture_id: None,
                 use_full_preview: false,
@@ -991,6 +1189,64 @@ impl SetwallApp {
             });
         }
 
+        // Floating Settings overlay (`,` key or SET button)
+        if self.show_settings {
+            let sw_box = 380.0f32.min(sw - 32.0);
+            let row_h = 34.0;
+            let row_gap = 8.0;
+            let sh_box = 36.0 + self.setting_rows.len() as f32 * (row_h + row_gap);
+            let sx = (sw - sw_box) * 0.5;
+            let sy = (sh - sh_box) * 0.5;
+
+            cards.push(DrawCard {
+                rect: Rect {
+                    x: sx,
+                    y: sy,
+                    w: sw_box,
+                    h: sh_box,
+                },
+                fill_color: [0.06, 0.06, 0.10, 0.94],
+                border_color: [border_col[0], border_col[1], border_col[2], 0.65],
+                radius: 16.0,
+                border_width: 1.5,
+                texture_id: None,
+                ui_texture_id: None,
+                use_full_preview: false,
+                alpha: 1.0,
+            });
+
+            let mut ry = sy + 18.0;
+            for row in &mut self.setting_rows {
+                row.rect = Rect {
+                    x: sx + 20.0,
+                    y: ry,
+                    w: sw_box - 40.0,
+                    h: row_h,
+                };
+                ry += row_h + row_gap;
+                let is_hov = self.hovered_setting == Some(row.item);
+                cards.push(DrawCard {
+                    rect: row.rect,
+                    fill_color: if is_hov {
+                        [border_col[0], border_col[1], border_col[2], 0.25]
+                    } else {
+                        [1.0, 1.0, 1.0, 0.05]
+                    },
+                    border_color: if is_hov {
+                        [border_col[0], border_col[1], border_col[2], 0.8]
+                    } else {
+                        [1.0, 1.0, 1.0, 0.1]
+                    },
+                    radius: 10.0,
+                    border_width: 1.0,
+                    texture_id: None,
+                    ui_texture_id: Some(row.slot),
+                    use_full_preview: false,
+                    alpha: 1.0,
+                });
+            }
+        }
+
         // Floating `?` help overlay
         if self.show_help {
             let hw = 560.0f32.min(sw - 32.0);
@@ -1129,6 +1385,21 @@ impl ApplicationHandler for SetwallApp {
                 if (prev_y < 56.0) != (self.mouse_pos.1 < 56.0) {
                     self.needs_redraw = true;
                 }
+                if self.show_settings {
+                    let s_hit = self
+                        .setting_rows
+                        .iter()
+                        .find(|r| r.rect.contains(self.mouse_pos.0, self.mouse_pos.1))
+                        .map(|r| r.item);
+                    if s_hit != self.hovered_setting {
+                        self.hovered_setting = s_hit;
+                        self.needs_redraw = true;
+                    }
+                } else if self.hovered_setting.is_some() {
+                    self.hovered_setting = None;
+                    self.needs_redraw = true;
+                }
+
                 if self.preview_index.is_none() && self.dock_anim > 0.2 {
                     let btn_hit = self
                         .menu_buttons
@@ -1193,10 +1464,22 @@ impl ApplicationHandler for SetwallApp {
             } => {
                 if self.preview_index.is_some() {
                     self.close_preview();
+                } else if self.show_settings && button == MouseButton::Left {
+                    if let Some(item) = self.hovered_setting {
+                        self.toggle_setting(item);
+                    } else {
+                        self.show_settings = false;
+                        self.needs_redraw = true;
+                    }
                 } else if button == MouseButton::Left
                     && let Some(action) = self.hovered_button
                 {
                     self.handle_menu_action(action);
+                } else if button == MouseButton::Left && self.mouse_pos.1 < 56.0 {
+                    // Drag the borderless window smoothly from the top edge
+                    if let Some(win) = &self.window {
+                        let _ = win.drag_window();
+                    }
                 } else if let Some(idx) = self.hovered_index {
                     match button {
                         MouseButton::Left => self.apply_selected(idx, event_loop),
@@ -1242,7 +1525,10 @@ impl ApplicationHandler for SetwallApp {
 
                     match event.logical_key {
                         Key::Named(NamedKey::Escape) => {
-                            if self.show_help {
+                            if self.show_settings {
+                                self.show_settings = false;
+                                self.needs_redraw = true;
+                            } else if self.show_help {
                                 self.show_help = false;
                                 self.needs_redraw = true;
                             } else if self.preview_index.is_some() {
@@ -1316,8 +1602,20 @@ impl ApplicationHandler for SetwallApp {
                             "a" | "A" => self.handle_menu_action(MenuAction::AddPictures),
                             "o" | "O" => self.handle_menu_action(MenuAction::ChooseFolder),
                             "r" | "R" => self.handle_menu_action(MenuAction::Rescan),
-                            "b" | "B" => self.handle_menu_action(MenuAction::ToggleTransparency),
-                            "t" | "T" => self.handle_menu_action(MenuAction::ToggleThemeSync),
+                            "s" | "S" => self.apply_random(event_loop),
+                            "f" => {
+                                if let Some(idx) = self.hovered_index {
+                                    self.toggle_favorite(idx);
+                                }
+                            }
+                            "F" => {
+                                self.favorites_only = !self.favorites_only;
+                                self.rebuild_filter();
+                                self.needs_redraw = true;
+                            }
+                            "," => self.handle_menu_action(MenuAction::ToggleSettings),
+                            "b" | "B" => self.toggle_setting(SettingItem::Transparent),
+                            "t" | "T" => self.toggle_setting(SettingItem::ThemeSync),
                             "l" | "L" => self.move_selection(1),
                             "h" | "H" => self.move_selection(-1),
                             "j" | "J" => {

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Setwall
+Comment=Fast, borderless, GPU-accelerated wallpaper picker
+Exec=setwall
+Icon=preferences-desktop-wallpaper
+Terminal=false
+Categories=Utility;Graphics;
+Keywords=wallpaper;background;ricing;

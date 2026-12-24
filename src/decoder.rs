@@ -166,6 +166,14 @@ fn decode_and_resize_thumb(
     min_height: u32,
     resizer: &mut Resizer,
 ) -> Option<(u32, u32, Vec<u8>)> {
+    // Fast header-only dimension check before decoding full pixels (skips icons/small images 100x faster)
+    if (min_width > 0 || min_height > 0)
+        && let Ok((hw, hh)) = image::image_dimensions(path)
+        && (hw < min_width || hh < min_height)
+    {
+        return None;
+    }
+
     let img = load_image_any(path)?;
     let (w, h) = img.dimensions();
     if w < min_width || h < min_height {
