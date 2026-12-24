@@ -16,7 +16,7 @@ description: Performance, architecture, and rendering guidelines for the setwall
 6. **Zero-Allocation Frame Loop**: Avoid per-frame heap allocations (`Vec::new`, `String::from`) inside the render loop; reuse scratch buffers.
 
 ## wgpu & WGSL Conventions
-- Target **Metal** on macOS and **Vulkan** on Linux (`wgpu::Backends::METAL | wgpu::Backends::VULKAN`).
+- Target **Metal** on macOS, **Vulkan** on Linux, and **DX12** on Windows (`wgpu::Backends::METAL | wgpu::Backends::VULKAN | wgpu::Backends::DX12`).
 - Batch thumbnail quads using instanced rendering (single draw call for all visible cards) rather than one draw call per thumbnail.
 - Keep post-processing shaders (bloom, glitch, blur, pixelate, vignette, grain) optional and zero-cost when disabled.
 - Handle window resize cleanly by recreating the surface configuration and offscreen render targets only when dimensions actually change.

@@ -6,8 +6,9 @@ description: Platform-specific wallpaper setting, XDG/macOS paths, and async the
 # macOS & Linux Wallpaper & Theme Integration
 
 ## Platform Scope
-- **Supported**: macOS (Apple Silicon & Intel) and Linux (Wayland & X11).
-- **Not supported**: Windows (do not add Windows-specific stubs or dependencies).
+- **Supported**: macOS (Apple Silicon & Intel), Linux (Wayland & X11), and Windows (DX12, Win32 `SystemParametersInfoW`, Recycle Bin, Task Scheduler).
+- **Safe Deletes**: Always move deleted wallpapers to the OS Trash (`trash_file`: macOS Finder Trash, Linux `gio trash`, Windows Recycle Bin).
+- **Fit Modes**: Support `Fill`, `Fit`, `Stretch`, and `Center` across all platforms.
 
 ## Wallpaper Application (Always Async — Never Block the UI Thread)
 Always dispatch wallpaper-setting and theme hooks on a background thread/task so the UI stays 100% responsive.
