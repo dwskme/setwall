@@ -63,7 +63,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     var base_col = u.fill_color;
     if (u.params.z > 0.5) {
         let tex_col = textureSample(card_tex, card_sampler, in.uv);
-        base_col = mix(u.fill_color, tex_col, u.params.w);
+        let t = tex_col.a * u.params.w;
+        base_col = vec4<f32>(mix(u.fill_color.rgb, tex_col.rgb, t), max(u.fill_color.a, t));
     }
 
     // Crisp anti-aliased rounded border + subtle glow
