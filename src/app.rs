@@ -2,7 +2,7 @@ use crate::cli::{Cli, EffectType};
 use crate::config::{Config, rgba_to_linear_f32};
 use crate::decoder::{DecodeResult, ImageDecoderPool};
 use crate::layout::{LayoutMode, Rect, compute_max_scroll, compute_target_rect, grid_columns};
-use crate::platform::{ApplyMode, apply_wallpaper_async};
+use crate::platform::{ApplyMode, apply_wallpaper_async, sync_slideshow_timer};
 use crate::render::{DrawCard, GpuRenderer, PostParams};
 use crate::scanner::{WallpaperEntry, scan_wallpapers};
 use crate::theme::sync_theme_async;
@@ -37,6 +37,7 @@ enum SettingItem {
     Transparent,
     Deduplicate,
     FilterSmall,
+    Slideshow,
     ThemeSync,
     ExitOnApply,
     Bloom,
@@ -286,7 +287,11 @@ impl SetwallApp {
         }
 
         let on_off = |b: bool| if b { "ON" } else { "OFF" };
-        let setting_specs: [(SettingItem, String); 7] = [
+        let slide_label = match self.config.settings.slideshow_minutes {
+            0 => "SLIDESHOW: OFF".to_string(),
+            m => format!("SLIDESHOW: {m}M"),
+        };
+        let setting_specs: [(SettingItem, String); 8] = [
             (
                 SettingItem::Transparent,
                 format!(
@@ -308,6 +313,7 @@ impl SetwallApp {
                     on_off(self.config.settings.filter_small_images)
                 ),
             ),
+            (SettingItem::Slideshow, slide_label),
             (
                 SettingItem::ThemeSync,
                 format!("THEME SYNC: {}", on_off(self.config.theme_sync.enabled)),
@@ -532,6 +538,16 @@ impl SetwallApp {
                 self.config.settings.filter_small_images =
                     !self.config.settings.filter_small_images;
                 needs_rescan = true;
+            }
+            SettingItem::Slideshow => {
+                self.config.settings.slideshow_minutes =
+                    match self.config.settings.slideshow_minutes {
+                        0 => 15,
+                        15 => 30,
+                        30 => 60,
+                        _ => 0,
+                    };
+                sync_slideshow_timer(self.config.settings.slideshow_minutes);
             }
             SettingItem::ThemeSync => {
                 self.config.theme_sync.enabled = !self.config.theme_sync.enabled;

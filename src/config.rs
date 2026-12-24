@@ -43,6 +43,7 @@ pub struct SettingsConfig {
     pub transparent: bool,
     pub bg_opacity: f32,
     pub exit_on_apply: bool,
+    pub slideshow_minutes: u32,
     pub default_dir: Option<PathBuf>,
     pub favorites: Vec<String>,
 }
@@ -107,6 +108,7 @@ impl Default for SettingsConfig {
             transparent: true,
             bg_opacity: 0.0,
             exit_on_apply: false,
+            slideshow_minutes: 0,
             default_dir: None,
             favorites: Vec::new(),
         }

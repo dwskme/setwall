@@ -35,6 +35,14 @@ pub struct Cli {
     #[arg(long)]
     pub exit_on_apply: bool,
 
+    /// Pick and apply a random wallpaper headlessly without opening a window
+    #[arg(long)]
+    pub random: bool,
+
+    /// Enable/disable background slideshow interval in minutes (0 = disable)
+    #[arg(long)]
+    pub slideshow: Option<u32>,
+
     /// Initial window width in pixels
     #[arg(long)]
     pub width: Option<u32>,
